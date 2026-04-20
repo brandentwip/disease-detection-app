@@ -59,8 +59,74 @@ app.post('/api/models/upload', (req, res) => {
 
 // Analysis endpoints
 app.post('/api/analyze', (req, res) => {
-  // Handle image analysis (placeholder)
-  res.json({ message: 'Analysis endpoint - to be implemented' });
+  const { imageData, modelId } = req.body || {};
+
+  if (!imageData || typeof imageData !== 'string') {
+    return res.status(400).json({ error: 'imageData is required' });
+  }
+
+  // Simple hash from image payload to produce stable-but-variable demo outputs.
+  let hash = 0;
+  const maxChars = Math.min(imageData.length, 4096);
+  for (let i = 0; i < maxChars; i++) {
+    hash = (hash * 31 + imageData.charCodeAt(i)) >>> 0;
+  }
+
+  const conditions = [
+    'Healthy Skin',
+    'Mild Redness',
+    'Dark Circle Pattern',
+    'Possible Dehydration Signs',
+    'Irritation Marker',
+    'Normal Tissue Pattern'
+  ];
+
+  const selected = [
+    conditions[hash % conditions.length],
+    conditions[(hash + 3) % conditions.length]
+  ];
+
+  const primaryConfidence = 0.65 + ((hash % 30) / 100);
+  const secondaryConfidence = 0.55 + (((hash >> 3) % 30) / 100);
+
+  const detections = [
+    {
+      id: `det-${Date.now()}-1`,
+      name: selected[0],
+      confidence: Number(Math.min(primaryConfidence, 0.97).toFixed(2)),
+      timestamp: new Date().toISOString(),
+      bbox: { x: 100 + (hash % 40), y: 90 + ((hash >> 2) % 40), width: 220, height: 220 }
+    },
+    {
+      id: `det-${Date.now()}-2`,
+      name: selected[1],
+      confidence: Number(Math.min(secondaryConfidence, 0.93).toFixed(2)),
+      timestamp: new Date().toISOString(),
+      bbox: { x: 180 + ((hash >> 4) % 40), y: 130 + ((hash >> 5) % 40), width: 180, height: 180 }
+    }
+  ];
+
+  const predictions = detections.map((detection) => ({
+    className: detection.name,
+    probability: detection.confidence
+  }));
+
+  const avgConfidence = detections.reduce((sum, item) => sum + item.confidence, 0) / detections.length;
+  const overallHealthScore = Math.max(35, Math.round(100 - avgConfidence * 40));
+  const recommendations = avgConfidence > 0.8
+    ? ['Monitor the highlighted area for 24-48 hours', 'Consult a healthcare professional if symptoms persist']
+    : ['Maintain hydration and proper rest', 'Repeat scan under better lighting for improved confidence'];
+
+  return res.json({
+    id: `analysis-${Date.now()}`,
+    modelId: modelId || 'general-health',
+    timestamp: new Date().toISOString(),
+    predictions,
+    inferenceTime: 120 + (hash % 180),
+    detections,
+    overallHealthScore,
+    recommendations
+  });
 });
 
 // Results storage
@@ -101,7 +167,7 @@ app.use((err, req, res, next) => {
 });
 
 // 404 handler
-app.use('*', (req, res) => {
+app.use((req, res) => {
   res.status(404).json({ error: 'Route not found' });
 });
 

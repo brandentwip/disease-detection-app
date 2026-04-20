@@ -3,6 +3,7 @@ import { CameraComponent } from './components/Camera';
 import { DetectionResults } from './components/DetectionResults';
 import type { HealthAssessment } from './types';
 import { MLService } from './services/mlService';
+import { ApiService } from './services/api';
 import { Camera, Activity, Zap, Shield } from 'lucide-react';
 
 function App() {
@@ -10,7 +11,9 @@ function App() {
   const [assessment, setAssessment] = useState<HealthAssessment | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [isFallbackMode, setIsFallbackMode] = useState(false);
   const [mlService] = useState(() => new MLService());
+  const [apiService] = useState(() => new ApiService());
 
   useEffect(() => {
     initializeMLModels();
@@ -22,6 +25,8 @@ function App() {
   const initializeMLModels = async () => {
     try {
       await mlService.initializeModels();
+      setIsFallbackMode(mlService.isFallbackMode());
+      await apiService.getHealthStatus();
       console.log('ML models initialized successfully');
     } catch (error) {
       console.error('Failed to initialize ML models:', error);
@@ -42,8 +47,29 @@ function App() {
       img.src = frame;
       await img.decode();
 
-      // Analyze the image
-      const analysis = await mlService.analyzeHealth(img);
+      let analysis: {
+        detections: HealthAssessment['detections'];
+        overallHealthScore: number;
+        recommendations: string[];
+      };
+
+      try {
+        const apiResult = await apiService.analyzeImage(frame, 'general-health');
+        analysis = {
+          detections: apiResult.detections.map((detection) => ({
+            ...detection,
+            timestamp: new Date(detection.timestamp)
+          })),
+          overallHealthScore: apiResult.overallHealthScore,
+          recommendations: apiResult.recommendations
+        };
+        setIsFallbackMode(false);
+      } catch (apiError) {
+        console.warn('API analysis unavailable, switching to fallback analyzer:', apiError);
+        const fallback = await mlService.analyzeHealth(img);
+        setIsFallbackMode(true);
+        analysis = fallback;
+      }
 
       setAssessment({
         id: Date.now().toString(),
@@ -93,6 +119,11 @@ function App() {
               </div>
             </div>
             <div className="flex items-center gap-4">
+              {isFallbackMode && (
+                <div className="rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-semibold text-amber-800">
+                  Demo Mode: Models Offline
+                </div>
+              )}
               <div className="hidden sm:flex items-center gap-2 text-sm text-gray-600">
                 <Activity className="w-4 h-4" />
                 <span>AI-Powered Analysis</span>

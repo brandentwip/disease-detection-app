@@ -9,6 +9,7 @@ export class MLService {
   private mobileNetModel: MobileNet | null = null;
   private isModelLoaded = false;
   private initializationPromise: Promise<void> | null = null;
+  private isUsingFallbackMode = false;
 
   private getPoint(
     point: [number, number] | { dataSync: () => Float32Array | Int32Array | Uint8Array }
@@ -55,11 +56,13 @@ export class MLService {
         this.mobileNetModel = await mobilenet.load();
 
         this.isModelLoaded = true;
+        this.isUsingFallbackMode = false;
         console.log('ML models loaded successfully');
       } catch (error) {
         console.error('Error loading ML models:', error);
         // Keep the app functional in environments where model downloads fail.
         this.isModelLoaded = true;
+        this.isUsingFallbackMode = true;
         this.faceModel = null;
         this.classifier = null;
         this.mobileNetModel = null;
@@ -226,6 +229,10 @@ export class MLService {
     return this.isModelLoaded;
   }
 
+  isFallbackMode(): boolean {
+    return this.isUsingFallbackMode;
+  }
+
   dispose(): void {
     if (this.faceModel) {
       this.faceModel.dispose();
@@ -239,6 +246,7 @@ export class MLService {
 
     this.mobileNetModel = null;
     this.initializationPromise = null;
+    this.isUsingFallbackMode = false;
 
     this.isModelLoaded = false;
   }

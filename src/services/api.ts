@@ -1,5 +1,4 @@
 import axios from 'axios';
-
 const API_BASE_URL = 'http://localhost:3001/api';
 
 export interface ModelInfo {
@@ -13,12 +12,26 @@ export interface ModelInfo {
 
 export interface AnalysisResult {
   id: string;
-  timestamp: Date;
+  timestamp: string;
   predictions: Array<{
     className: string;
     probability: number;
   }>;
   inferenceTime: number;
+  detections: Array<{
+    id: string;
+    name: string;
+    confidence: number;
+    timestamp: string;
+    bbox?: {
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    };
+  }>;
+  overallHealthScore: number;
+  recommendations: string[];
 }
 
 export class ApiService {
